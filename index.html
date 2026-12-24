@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>感知实验室 VR</title>
-<meta name="claude:search" content="感知实验室（perception lab, VR illusions, WebXR）。四个房间：双眼竞争（两眼看不同画面）、巨人之眼（放大两眼间距，把黄昏城市看成微缩模型）、不可能物体（只有一个位置能看到的彭罗斯三角和碎片立方体）、长手臂（手能伸到几米外，还能延迟或镜像）。深色界面配朱红。可用于 Quest 头显或普通浏览器。">
+<meta name="claude:search" content="感知实验室（perception lab, VR illusions, WebXR）。五个房间：双眼竞争（两眼看不同画面）、巨人之眼（放大两眼间距，把黄昏城市看成微缩模型）、不可能物体（只有一个位置能看到的彭罗斯三角和碎片立方体）、长手臂（手能伸到几米外，还能延迟或镜像）、双向旋转（既能看成顺时针也能看成逆时针的点阵，旁边有参照球）。深色界面配朱红。可用于 Quest 头显或普通浏览器。">
 <style>
 :root{color-scheme:dark;--bg:#1b1716;--panel:#292220;--ink:#f8eee0;--dim:#c3b1a3;--line:#4b3f3a;--hot:#ff6a45}
 *{box-sizing:border-box;min-width:0}
@@ -265,6 +265,40 @@ let ac=null;const ding=(i,v=.16)=>{if(!ac)return;const t=ac.currentTime,f=[392,4
  R4.cap=()=>[`手伸出去就能碰到几米外的灯。`,`你的手慢了半秒才跟上。先慢慢挥，再试着快速抓灯。`,`左手在动右手，右手在动左手。试试只用左手去碰右边的灯。`][R4.var]+(got?`已经点亮 ${got} 盏。`:'碰到灯会响，手柄会震。');
  R4.hint='玩几分钟后，有些人会觉得长手臂就是自己的，摘下头显时手会显得短。效果因人而异。电脑上移动鼠标可以控制右手。'}
 
+/* ========== 房间五：双向旋转 ========== */
+const R5={id:'spin',name:'双向旋转',v:.5,var:0,ref:0,vars:['点阵球','点阵圆柱','点阵花瓶'],cue:()=>{const c=(R5.v-.5)*2;return Math.abs(c)<.08?0:c},
+  label:()=>{const c=R5.cue();return c?`深度提示：${c>0?'顺':'逆'}时针 ${Math.round(Math.abs(c)*100)}%`:'深度提示：没有，两个方向都成立'},sky:()=>setSky(0x0d0f1c,0x2a2740,0x0b0c16,V3(-.3,.8,.5),0x000000)};
+const REFS=['参照：两个都显示','参照：只留顺时针','参照：只留逆时针','参照：都不显示'];
+{const g=addRoom(R5),W=.85,RAD=.30,N=420,main=new T.Group(),uA={value:0},uC={value:0},CW=0xff7a55,CCW=0x3fc9b4;g.add(main);
+ /* 点只画出左右和上下位置。x = r·sin(角度)，前后各有一半的点，往左和往右的一样多，所以画面里没有任何方向信息。
+    只有打开深度提示时，才把其中一种解释的前后加进去：前面的点更近、更大、更亮。 */
+ const DOTV=`attribute vec4 iP;uniform float uA,uC;varying vec2 u;varying float b;void main(){u=position.xy;float a=iP.x+uA,d=-uC*cos(a)*iP.y;b=d;vec3 c=vec3(iP.y*sin(a),iP.z,d*.95)*${RAD};gl_Position=projectionMatrix*modelViewMatrix*vec4(c+vec3(position.xy*.0052*(1.+.45*d),0.),1.);}`;
+ const dm=shader({uA,uC},DOTV,`varying vec2 u;varying float b;void main(){float r=length(u);if(r>1.)discard;gl_FragColor=vec4(vec3(.98,.94,.86)*(b<0.?1.+.78*b:1.),1.);}`);
+ const prof=[y=>Math.sqrt(Math.max(0,1-y*y)),()=>.8,y=>.52+.30*Math.sin(y*3.3+.5)+.10*y*y];
+ const sets=prof.map((f,k)=>{const q=new T.InstancedBufferGeometry(),c=new T.CircleGeometry(1,14);q.index=c.index;q.attributes.position=c.attributes.position;const a=new Float32Array(N*4);
+  for(let i=0;i<N;i++){let y,w;do{y=rnd()*2-1;w=f(y)}while(k===2&&rnd()>w);a.set([rnd()*2*Math.PI,w,y,0],i*4)}q.setAttribute('iP',new T.InstancedBufferAttribute(a,4));q.instanceCount=N;const m=new T.Mesh(q,dm);m.frustumCulled=false;main.add(m);return m});
+ const fix=new T.Mesh(new T.CircleGeometry(.0065,24),new T.MeshBasicMaterial({color:0xff5a3c,depthTest:false}));fix.renderOrder=4;main.add(fix);
+ /* 参照物：不透明的实心球，带箭头、明暗、遮挡和真实的左右眼差别，方向只有一种解释 */
+ const label=(t,hex)=>{const c=document.createElement('canvas');c.width=640;c.height=150;const x=c.getContext('2d');x.textAlign='center';x.fillStyle=hex;x.font='700 58px "Noto Sans SC","Noto Sans CJK SC","PingFang SC","Microsoft YaHei",sans-serif';x.fillText(t[0],320,58);x.fillStyle='#d9d0c4';x.font='38px "Noto Sans SC","Noto Sans CJK SC","PingFang SC","Microsoft YaHei",sans-serif';x.fillText(t[1],320,118);const k=new T.CanvasTexture(c);k.colorSpace=T.SRGBColorSpace;return new T.Mesh(new T.PlaneGeometry(.42,.0984),new T.MeshBasicMaterial({map:k,transparent:true,depthWrite:false}))};
+ const mkRef=(x,dir,hex,tx,css)=>{const o=new T.Group(),sp=new T.Group(),col={value:new T.Color().setHex(hex,T.LinearSRGBColorSpace)},R=.15;
+  const ballM=new T.Mesh(new T.SphereGeometry(R,64,40),shader({uC:col},`varying vec3 vN,vW,p;void main(){p=normalize(position);vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;vN=normalize(mat3(modelMatrix)*normal);gl_Position=projectionMatrix*viewMatrix*w;}`,
+   `varying vec3 vN,vW,p;uniform vec3 uC;void main(){vec3 n=normalize(vN),v=normalize(cameraPosition-vW);float lat=asin(clamp(p.y,-1.,1.)),lon=atan(p.x,p.z)*${(dir).toFixed(1)};
+    float k=lon/6.28318*8.;float f=fract(k+abs(lat)*2.1);float aa=fwidth(lat)*3.;float ch=smoothstep(.0,.05,f)*smoothstep(.40,.35,f)*smoothstep(.34+aa,.34-aa,abs(lat));float ln=smoothstep(.030+aa,.030,abs(abs(lat)-.46));
+    vec3 c=mix(vec3(.13,.13,.19),uC,max(ch,ln));float d=max(dot(n,normalize(vec3(-.35,.8,.55))),0.),r=pow(1.-max(dot(n,v),0.),3.);gl_FragColor=vec4(c*(.38+.75*d)+uC*r*.45+pow(max(dot(reflect(-v,n),normalize(vec3(-.35,.8,.55))),0.),40.)*.35,1.);}`));sp.add(ballM);
+  const moon=new T.Mesh(new T.SphereGeometry(.021,24,16),lit(0xfff0d0,.35));moon.position.set(0,0,R*1.45);sp.add(moon);o.add(sp);
+  /* 脚下的转盘：略低于视线，能直接看到俯视的旋转方向 */
+  const ring=new T.Mesh(new T.RingGeometry(.12,.215,72,1).rotateX(-Math.PI/2),shader({uC:col},`varying vec2 q;void main(){q=position.xz;${PV}}`,`varying vec2 q;uniform vec3 uC;void main(){float r=(length(q)-.12)/.095,a=atan(q.x,q.y)*${(dir).toFixed(1)}/6.28318*6.;float f=fract(a+abs(r-.5)*.55);float m=smoothstep(0.,.04,f)*smoothstep(.45,.41,f)*step(abs(r-.5),.32);gl_FragColor=vec4(mix(vec3(.12,.12,.18),uC,m),1.);}`,{side:T.DoubleSide}));ring.position.y=-.27;ring.userData.s=1;o.add(ring);sp.userData.ring=ring;
+  const lb=label(tx,css);lb.position.set(0,.25,0);o.add(lb);o.position.x=x;g.add(o);return{o,sp,ring,dir}};
+ const refs=[mkRef(-.62,-1,CW,['顺时针','从上往下看，正面向左走'],'#ff8d6b'),mkRef(.62,1,CCW,['逆时针','从上往下看，正面向右走'],'#56d8c4')];
+ const fl=new T.Mesh(new T.CircleGeometry(6,64).rotateX(-Math.PI/2),shader({},`varying vec3 p;void main(){p=position;${PV}}`,`varying vec3 p;void main(){float r=length(p.xz-vec2(0.,-1.5));vec3 d=normalize(vec3(p.x,-.02,p.z));vec3 c=mix(vec3(.17,.15,.25),vec3(.05,.05,.09),smoothstep(0.,2.6,r));gl_FragColor=vec4(c,1.-smoothstep(3.,6.,length(p.xz)));}`,{transparent:true}));fl.renderOrder=-2;g.add(fl);
+ let see=null,since=0,durs=[];R5.enter=()=>{see=null;durs=[]};
+ R5.tick=dt=>{const a=dt*W;uA.value=(uA.value+a)%(2*Math.PI);uC.value+=(R5.cue()-uC.value)*Math.min(1,dt*3);if(Math.abs(uC.value)<.004&&!R5.cue())uC.value=0;main.position.set(home.x,home.y,home.z-1.5);fl.position.set(home.x,0,home.z);
+  sets.forEach((m,i)=>m.visible=i===R5.var);refs.forEach((f,i)=>{f.o.position.set(home.x+f.dir*.62,home.y,home.z-1.4);f.o.visible=R5.ref===0||R5.ref===i+1;f.sp.rotation.y+=f.dir*a;f.ring.rotation.y+=f.dir*a});
+  const hu=h=>hands.map(c=>c.userData).find(u=>u.src?.handedness===h)?.trig,l=hu('left'),q=hu('right'),n=l&&!q?0:q&&!l?1:null;if(n!==null&&n!==see){if(see!==null)durs.push(time.value-since);see=n;since=time.value}};
+ R5.cap=()=>{const c=R5.cue(),n=durs.length;if(c)return`现在加进了真实的前后：前面的点更亮、更大、也更近，所以只能看成${c>0?'顺':'逆'}时针。调回中间，看它还能不能保持这个方向。`;
+  return'盯住中间的红点。它既是顺时针也是逆时针。看不出另一种时，先盯着那一侧的参照球几秒，再看回来。'+(n?`你已经切换 ${n} 次，平均每 ${(durs.reduce((x,y)=>x+y)/n).toFixed(1)} 秒一次。`:'')};
+ R5.hint='方向都按从上往下看来定。滑块往右给出顺时针的深度提示，往左给出逆时针的，停在中间就完全没有提示。Quest 上看到顺时针时按住左扳机，看到逆时针时按住右扳机，会自动计次。'}
+
 /* ---------- 状态与界面 ---------- */
 const S={room:0,panel:true,sbs:false};const cur=()=>ROOMS[S.room];
 function go(i){S.room=(i+ROOMS.length)%ROOMS.length;const r=cur();ROOMS.forEach(o=>o.g.visible=o===r);r.sky();r.enter();look.x=look.y=0;ui()}
@@ -272,11 +306,11 @@ const DEF=ROOMS.map(r=>r.v);
 function act(id){const [k,v]=id.split(':'),r=cur();if(k==='room')go(+v);if(k==='var'){r.var=+v;r.enter()}
  if(k==='next'&&!r.next?.()){r.var=(r.var+1)%r.vars.length;r.enter()}
  if(k==='reset'){r.v=DEF[S.room];if(r===R3)r.phi=0;if(r===R2)r.var=0;r.enter();look.x=look.y=0;if(renderer.xr.isPresenting)needHome=2}
- if(k==='sbs')S.sbs=!S.sbs;if(k==='exit')renderer.xr.getSession()?.end();ui()}
+ if(k==='ref')R5.ref=(R5.ref+1)%4;if(k==='sbs')S.sbs=!S.sbs;if(k==='exit')renderer.xr.getSession()?.end();ui()}
 const btn=([id,t,on])=>`<button data-a="${id}"${on===undefined?'':` aria-pressed="${!!on}"`}>${t}</button>`;
 let last='',dirty=true;
 function ui(){const f=document.activeElement?.dataset?.a,r=cur();$('rooms').innerHTML=ROOMS.map((o,i)=>btn(['room:'+i,o.name,o===r])).join('');$('vars').innerHTML=r.vars.map((t,i)=>btn(['var:'+i,t,r.var===i])).join('');
- $('tools').innerHTML=[['reset','复位'],...(r===R1?[]:[['sbs','并排立体',S.sbs]])].map(btn).join('');$('phiB').hidden=r!==R3;$('hint').textContent=r.hint;if(f)document.querySelector(`[data-a="${f}"]`)?.focus();live();dirty=true}
+ $('tools').innerHTML=[['reset','复位'],...(r===R1?[]:r===R5?[['ref',REFS[R5.ref]]]:[['sbs','并排立体',S.sbs]])].map(btn).join('');$('phiB').hidden=r!==R3;$('hint').textContent=r.hint;if(f)document.querySelector(`[data-a="${f}"]`)?.focus();live();dirty=true}
 function live(){const r=cur(),c=r.cap(),l=r.label(),j=r.name+c+l;if(j===last)return;last=j;$('cap').innerHTML=`<b>${r.name}</b>${c}`;$('adjL').textContent=l;if(document.activeElement!==$('adj')||r.var===1)$('adj').value=r.v;$('phi').value=R3.phi;dirty=true}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)act(b.dataset.a)});
 $('adj').addEventListener('input',e=>{const r=cur();r.v=+e.target.value;if(r===R2&&r.var){r.var=0;ui()}live()});$('phi').addEventListener('input',e=>{R3.phi=+e.target.value;live()});
@@ -292,7 +326,7 @@ const cv=document.createElement('canvas');cv.width=1000;cv.height=700;const cx=c
 const panel=new T.Mesh(new T.PlaneGeometry(.56,.392),new T.MeshBasicMaterial({map:ptex,depthTest:false,transparent:true}));panel.renderOrder=8;panel.visible=false;scene.add(panel);
 let btns=[],hover='';const FONT='"Noto Sans SC","Noto Sans CJK SC","PingFang SC","Microsoft YaHei",sans-serif';
 function wrap(t,x,y,w,lh){let l='';for(const c of t){if(cx.measureText(l+c).width>w){cx.fillText(l,x,y);y+=lh;l=c}else l+=c}cx.fillText(l,x,y)}
-function drawPanel(){const r=cur();btns=[];const row=(y,L)=>{const w=(960-(L.length-1)*12)/L.length;L.forEach((b,i)=>btns.push({id:b[0],t:b[1],on:b[2],x:20+i*(w+12),y,w,h:70}))};row(20,ROOMS.map((o,i)=>['room:'+i,o.name,o===r]));row(420,r.vars.map((t,i)=>['var:'+i,t,r.var===i]));row(502,[['reset','复位'],['exit','退出 VR']]);
+function drawPanel(){const r=cur();btns=[];const row=(y,L)=>{const w=(960-(L.length-1)*12)/L.length;L.forEach((b,i)=>btns.push({id:b[0],t:b[1],on:b[2],x:20+i*(w+12),y,w,h:70}))};row(20,ROOMS.map((o,i)=>['room:'+i,o.name,o===r]));row(420,r.vars.map((t,i)=>['var:'+i,t,r.var===i]));row(502,[...(r===R5?[['ref',REFS[R5.ref]]]:[]),['reset','复位'],['exit','退出 VR']]);
  cx.fillStyle='#292220';cx.fillRect(0,0,1000,700);cx.textAlign='left';cx.textBaseline='alphabetic';cx.fillStyle='#ff8a68';cx.font='700 38px '+FONT;cx.fillText(r.label(),20,146);cx.fillStyle='#f8eee0';cx.font='30px '+FONT;wrap(r.cap(),20,200,960,44);
  cx.textAlign='center';cx.textBaseline='middle';for(const b of btns){cx.fillStyle=b.on?'#f8eee0':hover===b.id?'#6b5a52':'#453934';cx.beginPath();cx.roundRect(b.x,b.y,b.w,b.h,12);cx.fill();cx.fillStyle=b.on?'#1b1716':'#f8eee0';cx.font=(b.on?'700 ':'')+'28px '+FONT;cx.fillText(b.t,b.x+b.w/2,b.y+35)}
  cx.fillStyle='#c3b1a3';cx.font='25px '+FONT;cx.fillText('左摇杆左右换房间　右摇杆'+(r===R3?'左右绕着走、':'')+'上下调节',500,616);cx.fillText('A 换花样　B、Y 复位　X 隐藏面板',500,658);ptex.needsUpdate=true}
@@ -309,7 +343,7 @@ function setHome(){home.copy(head.p);const a=Math.atan2(-head.f.x,-head.f.z);/* 
  if(Math.abs(a)>.03){const s=renderer.xr.getReferenceSpace(),q=new T.Quaternion().setFromAxisAngle(V3(0,1,0),a),p=V3(home.x,0,home.z),o=p.clone().sub(p.clone().applyQuaternion(q));renderer.xr.setReferenceSpace(s.getOffsetReferenceSpace(new XRRigidTransform({x:o.x,y:0,z:o.z},{x:0,y:q.y,z:0,w:q.w})))}
  panel.position.set(-.62,-.32,-.66).add(home);panel.lookAt(home)}
 function xrStep(dt){renderer.xr.getCamera().matrixWorld.decompose(head.p,head.q,tv);head.f.set(0,0,-1).applyQuaternion(head.q);head.f.y=0;head.f.normalize();if(needHome&&head.p.lengthSq()>1e-4&&--needHome===0)setHome();
- const r=cur();let hv='';const rigs=[null,null];for(const c of hands){const u=c.userData;if(!u.src)continue;const h=u.aim(),arm=r===R4;u.line.visible=!!h||(!arm&&r!==R1);u.line.scale.z=h?h.distance:.35;u.body.visible=!arm||!!h;if(h)hv=u.hit(h)?.id??hv;
+ const r=cur();let hv='';const rigs=[null,null];for(const c of hands){const u=c.userData;if(!u.src)continue;const h=u.aim(),arm=r===R4;u.line.visible=!!h||(!arm&&r!==R1&&r!==R5);u.line.scale.z=h?h.distance:.35;u.body.visible=!arm||!!h;if(h)hv=u.hit(h)?.id??hv;
   const gp=u.src.gamepad,left=u.src.handedness==='left';c.matrixWorld.decompose(tv,head.t??=new T.Quaternion(),V3(1,1,1));rigs[left?0:1]={p:tv.clone(),q:head.t.clone(),t:Math.max(gp?.buttons[0]?.value||0,gp?.buttons[1]?.value||0),buzz:()=>{try{gp?.hapticActuators?.[0]?.pulse(.7,60)}catch{}}};
   if(!gp)continue;const z=v=>Math.abs(v||0)<.2?0:v,x=z(gp.axes[2]),y=z(gp.axes[3]);
   if(left){if(Math.abs(x)>.7&&!u.held){u.held=true;go(S.room+Math.sign(x))}else if(Math.abs(x)<.3)u.held=false}
@@ -323,7 +357,7 @@ function frame(dt){const xr=renderer.xr.isPresenting;time.value+=dt;let rigs=[nu
  if(xr)rigs=xrStep(dt);else{home.set(0,1.4,0);cam.position.copy(home);cam.rotation.set(look.x,look.y,0,'YXZ');cam.updateMatrixWorld();head.p.copy(home);head.f.set(0,0,-1).applyQuaternion(cam.quaternion);head.f.y=0;head.f.normalize();
   if(cur()===R4){ray.setFromCamera(mouse,cam);const p=ray.ray.at(.62,V3());rigs[1]={p,q:cam.quaternion.clone().multiply(new T.Quaternion().setFromEuler(new T.Euler(mouse.y*.5+.2,-mouse.x*.5,0))),t:mouse.t||0}}}
  dome.position.copy(head.p);cur().tick(dt,rigs);return xr}
-function draw(){const w=view.clientWidth,h=view.clientHeight;if(!w||!h)return;const two=S.sbs||cur()===R1;
+function draw(){const w=view.clientWidth,h=view.clientHeight;if(!w||!h)return;const two=(S.sbs&&cur()!==R5)||cur()===R1;
  if(!two){cam.aspect=w/h;cam.fov=62;cam.updateProjectionMatrix();renderer.setScissorTest(false);renderer.setViewport(0,0,w,h);renderer.render(scene,cam);return}
  renderer.setScissorTest(true);[[camR,1,0],[camL,-1,w/2]].forEach(([c,s,x])=>{c.position.copy(cam.position).add(tv.set(s*EYE/2,0,0).applyQuaternion(cam.quaternion));c.quaternion.copy(cam.quaternion);c.aspect=w/2/h;c.fov=62;c.updateProjectionMatrix();renderer.setViewport(x,0,w/2,h);renderer.setScissor(x,0,w/2,h);renderer.render(scene,c)});renderer.setScissorTest(false)}
 renderer.setAnimationLoop(t=>{const dt=Math.min(.05,(t-t0)/1000||0);t0=t;const xr=frame(dt);panel.visible=xr&&S.panel;if(t-tp>150){tp=t;live();if(xr&&dirty){drawPanel();dirty=false}}if(xr)renderer.render(scene,cam);else draw()});
@@ -334,7 +368,7 @@ sup.then(v=>{if(!v){vr.textContent=window.top!==window?'预览页不能进入 VR
  vr.onclick=async()=>{vr.disabled=true;ac??=new (window.AudioContext||window.webkitAudioContext)();try{const s=await navigator.xr.requestSession('immersive-vr',{requiredFeatures:['local-floor']});S.sbs=false;S.panel=true;needHome=3;dirty=true;go(S.room);
   s.addEventListener('end',()=>{vr.disabled=false;for(const c of hands)c.userData.trig=false;renderer.setScissorTest(false);setTimeout(size,50)});await renderer.xr.setSession(s)}catch(e){vr.disabled=false;vr.textContent='进入失败，点此重试（'+e.name+'）'}}});
 if(calm)R2.var=0;size();go(0);
-window.__l={S,act,go,ROOMS,R1,R2,R3,R4,home,head,panel,cv,hands,mouse,renderer,frame};
+window.__l={S,act,go,ROOMS,R1,R2,R3,R4,R5,home,head,panel,cv,hands,mouse,renderer,frame};
 </script>
 </body>
 </html>
